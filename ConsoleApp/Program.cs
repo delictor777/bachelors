@@ -14,21 +14,14 @@ class Program
 
         KDTree tree = new KDTree(points, 3);
         tree.PrintTree();
+        Console.WriteLine();
+        Console.WriteLine();
+        Console.WriteLine();
 
-        List<List<int>> traversal = tree.LevelBreadthTraversal();
+        tree.AddPoint(new () { 13, 23, 32 });
+        tree.PrintTree();
 
-        for (int i = 0; i < traversal.Count; i++)
-        {
-            string result = "[ ";
-            for(int j = 0; j < traversal[i].Count; j++)
-            {
-                result += traversal[i][j].ToString() + "; ";
-            }
-
-            result += "] ";
-
-            Console.Write(result);
-        }
+        Console.WriteLine(tree.FindPoint(new() { 13, 23, 32 }));
     }
 
 

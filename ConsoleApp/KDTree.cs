@@ -1,24 +1,38 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using System.Xml;
-
-namespace ConsoleApp
+﻿namespace ConsoleApp
 {
     public class KDTree
     {
-        private List<List<int>> Points = new List<List<int>>();
-
         private int k;
         private Node? Root;
         public KDTree(List<List<int>> points, int k)
-        {
-            Points = points;
+        { 
+            if (k <= 0)
+                throw new ArgumentOutOfRangeException("k must be greater than 0.");
+
+            ArgumentNullException.ThrowIfNull(points);
+            
+            for(int i = 0; i < points.Count; i++)
+            {
+                ArgumentNullException.ThrowIfNull(points[i]);
+
+                if (points[i].Count != k)
+                    throw new ArgumentOutOfRangeException(nameof(k), "must be equal to k");
+            }
+
             this.k = k;
-            Root = BuildTree(Points, 0);
+            Root = BuildTree(points, 0);
         }
 
-        public Node? BuildTree(List<List<int>> p, int depth)
+        public KDTree(int k)
+        {
+            if (k <= 0)
+                throw new ArgumentOutOfRangeException("k must be greater than 0.");
+
+            this.k = k;
+            Root = null;
+        }
+
+        private Node? BuildTree(List<List<int>> p, int depth)
         {
             if (p == null)
                 return null;
@@ -53,32 +67,13 @@ namespace ConsoleApp
 
                 List<int> currentPoints = p[i];
 
+                int cmp = ComparePoints(currentPoints, median, axis);
 
-                if (currentPoints[axis] < median[axis])
+                if (cmp < 0)
                     leftSubtree.Add(currentPoints);
 
-                else if (currentPoints[axis] > median[axis])
+                else if (cmp > 0)
                     rightSubtree.Add(currentPoints);
-
-                else
-                {
-                    for (int j = 1; j < k; j++)
-                    {
-                        int nextAxis = (depth + j) % k;
-
-                        if (currentPoints[nextAxis] < median[nextAxis])
-                        {
-                            leftSubtree.Add(currentPoints);
-                            break;
-                        }
-
-                        if (currentPoints[nextAxis] > median[nextAxis])
-                        {
-                            rightSubtree.Add(currentPoints);
-                            break;
-                        }
-                    }
-                }
             }
 
             depth++;
@@ -463,6 +458,359 @@ namespace ConsoleApp
 
             }
 
+            return null;
+        }
+
+        public int FindPoint(List<int> point)
+        {
+            if (point == null)
+                return 0;
+            if (point.Count == 0 || point.Count != k)
+                return 0;
+
+            Node? node = _findNode(point, Root, 0);
+
+            if (node == null)
+                return 0;
+
+            return node.DuplicateCount + 1;
+        }
+
+        private Node? _findNode(List<int> point, Node? node, int depth)
+        {
+            if (node == null)
+                return null;
+
+            int axis = depth % k;
+
+            int cmp = ComparePoints(point, node.Point, axis);
+
+            if (cmp == 0)
+                return node;
+
+            else if (cmp < 0)
+                return _findNode(point, node.left, depth + 1);
+
+            else
+                return _findNode(point, node.right, depth + 1);
+        }
+
+        public void AddPoint(List<int> point)
+        {
+            if (point == null || point.Count != k)
+                return;
+
+            Root = _addPoint(point, Root, 0);
+        }
+
+        private Node _addPoint(List<int> point, Node? node, int depth)
+        {
+            if (node == null)
+            {
+                Node newNode = new Node();
+
+                for (int i = 0; i < k; i++)
+                {
+                    newNode.Point.Add(point[i]);
+                }
+
+                return newNode;
+            }
+
+            else
+            {
+                int axis = depth % k;
+                int cmp = ComparePoints(point, node.Point, axis);
+
+                if (cmp == 0)
+                {
+                    node.DuplicateCount++;
+                    return node;
+                }
+
+                else if (cmp < 0)
+                {
+                    node.left = _addPoint(point, node.left, depth + 1);
+                    return node;
+                }
+
+                else
+                {
+                    node.right = _addPoint(point, node.right, depth + 1);
+                    return node;
+                }
+            }
+        }
+
+        public List<List<int>> RangeSearch(List<int> min, List<int> max, bool withDuplicates = true)
+        {
+            List<List<int>> result = new List<List<int>>();
+
+            if (Root == null)
+                return result;
+
+            if (min == null || min.Count != k)
+                return result;
+
+            if (max == null || max.Count != k)
+                return result;
+
+            for (int i = 0; i < k; i++)
+            {
+                if (min[i] > max[i])
+                    return result;
+            }
+
+
+            _rangeSearch(result, min, max, Root, 0, withDuplicates);
+
+            return result;
+        }
+
+        private void _rangeSearch(List<List<int>> result, List<int> min, List<int> max, Node? node, int depth, bool withDuplicates)
+        {
+            if (node == null)
+                return;
+
+            bool inRange = true;
+
+            for (int i = 0; i < k; i++)
+            {
+                if (node.Point[i] < min[i] || node.Point[i] > max[i])
+                {
+                    inRange = false;
+                    break;
+                }
+            }
+
+            if (inRange == true)
+            {
+                List<int> point = new List<int>();
+
+                for (int i = 0; i < k; i++)
+                {
+                    point.Add(node.Point[i]);
+                }
+
+
+                if (withDuplicates == true)
+                    for (int i = 0; i < node.DuplicateCount; i++)
+                        result.Add(point);
+
+                result.Add(point);
+            }
+
+            int axis = depth % k;
+            int range = node.Point[axis];
+
+            if (min[axis] <= range)
+                _rangeSearch(result, min, max, node.left, depth + 1, withDuplicates);
+
+            if (max[axis] >= range)
+                _rangeSearch(result, min, max, node.right, depth + 1, withDuplicates);
+        }
+
+        public List<int> GetNearestPoint(List<int> point)
+        {
+            List<int> result = new List<int>();
+
+            if (Root == null)
+                return result;
+
+            if (point == null || point.Count != k)
+                return result;
+
+            long bestDistance = Int64.MaxValue;
+
+            Node? nearestNode = null;
+            _getNearestNode(point, Root, ref nearestNode, ref bestDistance, 0);
+
+            if (nearestNode == null)
+                return result;
+
+            for (int i = 0; i < k; i++)
+                result.Add(nearestNode.Point[i]);
+
+            return result;
+        }
+
+        private void _getNearestNode(List<int>targetPoint, Node? node, ref Node? bestNode, ref long bestDistance, int depth)
+        {
+            if (node == null)
+                return;
+
+            long quadraticSum = 0;
+
+            for(int i = 0; i < k; i++)
+            {
+                long diff = (long)targetPoint[i] - node.Point[i];
+                quadraticSum += diff * diff;
+            }
+
+            if (quadraticSum == 0)
+            {
+                bestNode = node;
+                bestDistance = 0;
+                return;
+            }
+
+            if (quadraticSum < bestDistance)
+            {
+                bestDistance = quadraticSum;
+                bestNode = node;
+            }
+
+            int axis = depth % k;
+
+            int cmp = ComparePoints(targetPoint, node.Point, axis);
+
+            if (cmp < 0)
+            {
+                _getNearestNode(targetPoint, node.left, ref bestNode, ref bestDistance, depth + 1);
+
+                long dist = (long)targetPoint[axis] - node.Point[axis];
+                dist *= dist;
+
+                if (dist < bestDistance)
+                    _getNearestNode(targetPoint, node.right, ref bestNode, ref bestDistance, depth + 1);
+            }
+
+            else
+            {
+                _getNearestNode(targetPoint, node.right, ref bestNode, ref bestDistance, depth + 1);
+
+                long dist = (long)targetPoint[axis] - node.Point[axis];
+                dist *= dist;
+
+                if (dist < bestDistance)
+                    _getNearestNode(targetPoint, node.left, ref bestNode, ref bestDistance, depth + 1);
+            }
+        }
+
+        public void RebuildTree()
+        {
+            if (Root == null)
+                return;
+
+            List<List<int>> allPoints = new List<List<int>>();
+            _preorderDepthTraversal(allPoints, Root, true);
+
+            Root = BuildTree(allPoints, 0);
+        }
+
+        public int GetPointCount(bool withDuplicates = true)
+        {
+            return _getNodeCount(Root, withDuplicates);
+        }
+
+        private int _getNodeCount(Node? node, bool withDuplicates)
+        {
+            int count = 0;
+
+            if (node == null)
+                return 0;
+
+            if(withDuplicates == true)
+                count += node.DuplicateCount;
+            
+            count ++;
+
+            return count + _getNodeCount(node.left, withDuplicates) + _getNodeCount(node.right, withDuplicates);
+        }
+
+        public void ClearTree()
+        {
+            Root = null;
+        }
+
+        public void DeletePoint(List<int>point)
+        {
+            if (Root == null)
+                return;
+
+            if (point == null || point.Count != k)
+                return;
+
+            Root = _deleteNode(point, Root, 0);
+        }
+
+        private Node? _deleteNode(List<int> point, Node? node, int depth)
+        {
+            if (node == null)
+                return null;
+
+            int axis = depth % k;
+            int cmp = ComparePoints(point, node.Point, axis);
+
+            if (cmp < 0)
+            {
+                node.left = _deleteNode(point, node.left, depth + 1);
+                return node;
+            }
+
+            else if (cmp > 0)
+            {
+                node.right = _deleteNode(point, node.right, depth + 1);
+                return node;
+            }
+
+            else
+            {
+                if(node.DuplicateCount > 0)
+                {
+                    node.DuplicateCount--;
+                    return node;
+                }
+
+                else
+                {
+                    if (node.left == null && node.right == null)
+                        return null;
+
+                    if(node.right != null)
+                    {
+                        Node? minNodeOnAxis = _getMinOnAxis(node.right, depth + 1, axis);
+                        List<int> p = new List<int>();
+                        
+                        if (minNodeOnAxis == null)
+                            return null;
+
+                        for(int i = 0; i < k; i++)
+                        {
+                            p.Add(minNodeOnAxis.Point[i]);
+                        }
+
+                        node.Point = p;
+                        node.DuplicateCount = minNodeOnAxis.DuplicateCount;
+                        minNodeOnAxis.DuplicateCount = 0;
+                        node.right = _deleteNode(p, node.right, depth + 1);
+
+                        return node;
+                    }
+
+                    else if(node.left != null)
+                    {
+                        Node? maxNodeOnAxis = _getMaxOnAxis(node.left, depth + 1, axis);
+                        List<int> p = new List<int>();
+
+                        if (maxNodeOnAxis == null)
+                            return null;
+
+                        for(int i = 0; i < k; i++)
+                        {
+                            p.Add(maxNodeOnAxis.Point[i]);
+                        }
+
+                        node.Point = p;
+                        node.DuplicateCount = maxNodeOnAxis.DuplicateCount;
+                        maxNodeOnAxis.DuplicateCount = 0;
+                        node.left = _deleteNode(p, node.left, depth + 1);
+
+                        return node;
+                    }
+
+                }
+            }
             return null;
         }
     }
